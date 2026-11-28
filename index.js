@@ -15,17 +15,26 @@ dotenv.config();
 const app = express();
 const httpServer = createServer(app);
 
+// Required behind Render's HTTPS reverse proxy so secure cookies work
+app.set('trust proxy', 1);
+
+const allowedOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
+
 export const io = new Server(httpServer, {
-  cors: { origin: process.env.CLIENT_URL, credentials: true },
+  cors: { origin: allowedOrigin, credentials: true },
 });
 
-// 1. Body & Cookie Parsers MUST come first
-app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
+// 1. CORS, Body & Cookie Parsers MUST come first
+app.use(cors({ origin: allowedOrigin, credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-// 2. Routes come AFTER parsers
+// 2. API Routes come AFTER parsers
+app.get('/', (req, res) => {
+  res.json({ status: 'ok', service: 'FINDIT API' });
+});
+
 app.use('/api/auth', authRoutes);
 app.use('/api/items', itemRoutes);
 app.use('/api/claims', claimRoutes);
@@ -42,5 +51,5 @@ app.get('/api/health', async (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 httpServer.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`Server running on port ${PORT}`);
 });
