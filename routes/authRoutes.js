@@ -6,6 +6,7 @@ import {
   getMe,
   updateProfile,
   changePassword,
+  resetPassword,
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { upload } from '../config/cloudinary.js';
@@ -30,5 +31,6 @@ router.post('/logout', logout);
 router.get('/me', protect, getMe);
 router.patch('/profile', protect, handleAvatarUpload, updateProfile);
 router.patch('/password', protect, changePassword);
+router.post('/reset-password', resetPassword);
 
 export default router;

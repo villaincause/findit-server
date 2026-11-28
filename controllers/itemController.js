@@ -86,11 +86,41 @@ export const getItems = async (req, res) => {
   }
 
   if (category && category !== 'All Items') {
-    const categoryList = category
+    const rawCategories = category
       .split(',')
       .map((c) => c.trim())
       .filter(Boolean);
 
+    const categoryGroups = [
+      ['Bags', 'Bags & Backpacks'],
+      ['Accessories', 'Clothing & Accessories'],
+      ['IDs & Keys', 'Wallets & IDs', 'IDs', 'ID', 'Keys', 'Key'],
+      [
+        'Books & Other',
+        'Books & Notes',
+        'Books & Stationery',
+        'Books',
+        'Book',
+        'Other',
+        'Others',
+      ],
+    ];
+
+    const expandedCategories = new Set();
+    for (const cat of rawCategories) {
+      const lower = cat.toLowerCase();
+      const matchedGroup = categoryGroups.find((group) =>
+        group.some((item) => item.toLowerCase() === lower)
+      );
+
+      if (matchedGroup) {
+        matchedGroup.forEach((item) => expandedCategories.add(item));
+      } else {
+        expandedCategories.add(cat);
+      }
+    }
+
+    const categoryList = Array.from(expandedCategories);
     if (categoryList.length > 0) {
       values.push(categoryList);
       conditions.push(`i.category ILIKE ANY($${values.length}::text[])`);

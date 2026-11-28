@@ -234,3 +234,51 @@ export const changePassword = async (req, res) => {
     res.status(500).json({ message: 'Failed to update password.' });
   }
 };
+
+export const resetPassword = async (req, res) => {
+  const { email, full_name, new_password } = req.body || {};
+
+  if (!email || !full_name || !new_password) {
+    return res.status(400).json({
+      message: 'Please enter your email, full name, and new password.',
+    });
+  }
+
+  if (new_password.length < 6) {
+    return res.status(400).json({
+      message: 'New password must be at least 6 characters.',
+    });
+  }
+
+  try {
+    const normalizedEmail = email.trim().toLowerCase();
+    const userRes = await pool.query(
+      'SELECT id, full_name, email FROM users WHERE email = $1',
+      [normalizedEmail]
+    );
+
+    const user = userRes.rows[0];
+    if (
+      !user ||
+      user.full_name.trim().toLowerCase() !== full_name.trim().toLowerCase()
+    ) {
+      return res.status(400).json({
+        message: 'Email address and full name do not match any account.',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(new_password, 12);
+
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
+      passwordHash,
+      user.id,
+    ]);
+
+    res.json({
+      message: 'Password reset successfully. You can now sign in.',
+    });
+  } catch (err) {
+    console.error('Reset password error:', err);
+    res.status(500).json({ message: 'Failed to reset password.' });
+  }
+};
