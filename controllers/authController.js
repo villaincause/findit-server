@@ -48,7 +48,7 @@ export const register = async (req, res) => {
     const result = await pool.query(
       `INSERT INTO users (full_name, email, password_hash)
        VALUES ($1, $2, $3)
-       RETURNING id, full_name, email, role, created_at`,
+       RETURNING id, full_name, email, phone, avatar_url, notification_prefs, role, created_at`,
       [full_name.trim(), normalizedEmail, passwordHash]
     );
 
@@ -91,6 +91,9 @@ export const login = async (req, res) => {
         id: user.id,
         full_name: user.full_name,
         email: user.email,
+        phone: user.phone,
+        avatar_url: user.avatar_url,
+        notification_prefs: user.notification_prefs,
         role: user.role,
       },
     });
@@ -112,7 +115,7 @@ export const logout = (req, res) => {
 export const getMe = async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT id, full_name, email, role, created_at FROM users WHERE id = $1',
+      'SELECT id, full_name, email, phone, avatar_url, notification_prefs, role FROM users WHERE id = $1',
       [req.user.id]
     );
 
@@ -122,6 +125,112 @@ export const getMe = async (req, res) => {
 
     res.json({ user: result.rows[0] });
   } catch (err) {
+    console.error('Get me error:', err);
     res.status(500).json({ message: 'Failed to fetch user profile.' });
+  }
+};
+
+export const updateProfile = async (req, res) => {
+  const { full_name, email, phone, notification_prefs } = req.body || {};
+  const avatarUrl = req.file ? req.file.path : undefined;
+
+  try {
+    const currentRes = await pool.query(
+      'SELECT id, full_name, email, phone, avatar_url, notification_prefs, role FROM users WHERE id = $1',
+      [req.user.id]
+    );
+
+    if (currentRes.rows.length === 0) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    const current = currentRes.rows[0];
+    const nextName = full_name !== undefined ? full_name.trim() : current.full_name;
+    const nextEmail = email !== undefined ? email.trim().toLowerCase() : current.email;
+    const nextPhone = phone !== undefined ? phone.trim() || null : current.phone;
+    const nextAvatar = avatarUrl !== undefined ? avatarUrl : current.avatar_url;
+
+    if (!nextName) {
+      return res.status(400).json({ message: 'Full name is required.' });
+    }
+    if (!nextEmail) {
+      return res.status(400).json({ message: 'Email address is required.' });
+    }
+
+    if (nextEmail !== current.email) {
+      const emailCheck = await pool.query(
+        'SELECT id FROM users WHERE email = $1 AND id != $2',
+        [nextEmail, req.user.id]
+      );
+      if (emailCheck.rows.length > 0) {
+        return res.status(400).json({ message: 'That email address is already in use.' });
+      }
+    }
+
+    let nextPrefs = current.notification_prefs;
+    if (notification_prefs !== undefined) {
+      nextPrefs =
+        typeof notification_prefs === 'string'
+          ? JSON.parse(notification_prefs)
+          : notification_prefs;
+    }
+
+    const updated = await pool.query(
+      `UPDATE users
+       SET full_name = $1,
+           email = $2,
+           phone = $3,
+           avatar_url = $4,
+           notification_prefs = $5
+       WHERE id = $6
+       RETURNING id, full_name, email, phone, avatar_url, notification_prefs, role`,
+      [nextName, nextEmail, nextPhone, nextAvatar, nextPrefs, req.user.id]
+    );
+
+    res.json({ user: updated.rows[0] });
+  } catch (err) {
+    console.error('Update profile error:', err);
+    res.status(500).json({ message: 'Failed to update profile settings.' });
+  }
+};
+
+export const changePassword = async (req, res) => {
+  const { current_password, new_password } = req.body || {};
+
+  if (!current_password || !new_password) {
+    return res.status(400).json({ message: 'Please fill in both current and new passwords.' });
+  }
+
+  if (new_password.length < 6) {
+    return res.status(400).json({ message: 'New password must be at least 6 characters.' });
+  }
+
+  try {
+    const userRes = await pool.query(
+      'SELECT id, password_hash FROM users WHERE id = $1',
+      [req.user.id]
+    );
+
+    if (userRes.rows.length === 0) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    const isMatch = await bcrypt.compare(current_password, userRes.rows[0].password_hash);
+    if (!isMatch) {
+      return res.status(400).json({ message: 'Current password is incorrect.' });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashed = await bcrypt.hash(new_password, salt);
+
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
+      hashed,
+      req.user.id,
+    ]);
+
+    res.json({ message: 'Password updated successfully.' });
+  } catch (err) {
+    console.error('Change password error:', err);
+    res.status(500).json({ message: 'Failed to update password.' });
   }
 };

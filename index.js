@@ -7,6 +7,8 @@ import { Server } from 'socket.io';
 import { pool } from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import itemRoutes from './routes/itemRoutes.js';
+import claimRoutes from './routes/claimRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
 
 dotenv.config();
 
@@ -26,6 +28,8 @@ app.use(cookieParser());
 // 2. Routes come AFTER parsers
 app.use('/api/auth', authRoutes);
 app.use('/api/items', itemRoutes);
+app.use('/api/claims', claimRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.get('/api/health', async (req, res) => {
   try {
